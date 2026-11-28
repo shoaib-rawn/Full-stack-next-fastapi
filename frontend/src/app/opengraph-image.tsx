@@ -58,7 +58,7 @@ export default function OpengraphImage() {
             Calmer decisions.
           </div>
           <div style={{ marginTop: 22, fontSize: 30, color: "#d7edff" }}>
-            Full-stack Next.js + FastAPI · 47 topics learned
+            Full-stack Next.js + FastAPI · 49 documented topics
           </div>
         </div>
 

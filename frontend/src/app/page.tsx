@@ -159,7 +159,7 @@ export default function Home() {
               My heartfelt thanks to the Ministry of IT &amp; Telecom, the
               Pakistan Software Export Board (PSEB) and COMSTECH for this
               internship. Building
-              LedgerLite taught me 47 topics across the full stack, from FastAPI,
+              LedgerLite taught me 49 topics across the full stack, from FastAPI,
               PostgreSQL and secure authentication to Next.js, React and
               deployment. Thank you for the guidance, the opportunity and the
               trust that made this journey possible.
@@ -183,7 +183,7 @@ export default function Home() {
         <div className="mx-auto">
           <div className="max-w-2xl">
             <p className="inline-flex rounded-md bg-[#ffd65a] px-3 py-1 text-xs font-black uppercase tracking-[0.18em] text-[#082d63]">
-              47 topics
+              49 topics
             </p>
             <h2 className="mt-4 text-3xl font-black tracking-[-0.04em] text-[#082d63] sm:text-4xl">
               Full-stack skills I learned in this project.

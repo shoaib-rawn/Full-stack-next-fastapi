@@ -1,9 +1,11 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { LEDGERBOT_RESET_EVENT, LEDGERBOT_RESET_STORAGE_KEY, resetLedgerBotSession } from "@/lib/ledgerbot-client-session";
+import type { NotebookSource } from "@/lib/assistant-retrieval-core";
 
-type ChatMessage = { id: number; role: "user" | "assistant"; text: string };
+type ChatMessage = { id: number; role: "user" | "assistant"; text: string; sources?: NotebookSource[] };
 
 export function LedgerLiteAgent() {
   const [open, setOpen] = useState(false);
@@ -42,8 +44,8 @@ export function LedgerLiteAgent() {
     };
   }, []);
 
-  function addMessage(role: ChatMessage["role"], text: string) {
-    setMessages((current) => [...current, { id: ++nextMessageId.current, role, text }]);
+  function addMessage(role: ChatMessage["role"], text: string, sources?: NotebookSource[]) {
+    setMessages((current) => [...current, { id: ++nextMessageId.current, role, text, sources }]);
   }
 
   useEffect(() => {
@@ -109,10 +111,10 @@ export function LedgerLiteAgent() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question: prompt, history: messages.slice(-6).map(({ role, text }) => ({ role, text })) }),
       });
-      const data = await response.json() as { answer?: string; detail?: string };
+      const data = await response.json() as { answer?: string; detail?: string; sources?: NotebookSource[] };
       if (epoch !== sessionEpoch.current) return;
       if (response.status === 401 && accessMode === "guest") setAccessMode("registration");
-      addMessage("assistant", response.ok ? (data.answer ?? "No answer returned.") : (data.detail ?? "Could not answer right now."));
+      addMessage("assistant", response.ok ? (data.answer ?? "No answer returned.") : (data.detail ?? "Could not answer right now."), response.ok ? data.sources : undefined);
     } catch {
       if (epoch === sessionEpoch.current) addMessage("assistant", "Could not connect. Please try again.");
     } finally {
@@ -153,7 +155,7 @@ export function LedgerLiteAgent() {
             <strong className="text-lg">Meet LedgerBot</strong>
             <button type="button" onClick={() => setOpen(false)} aria-label="Close assistant" className="grid size-8 place-items-center rounded-full bg-[#e5f6ff] text-xl">×</button>
           </div>
-          <p className="mt-1 shrink-0 text-sm leading-5 text-[#58718c]">{aiReady ? "Ask about Dashboard, customers, invoices, and payments." : "Your LedgerLite helper."}</p>
+          <p className="mt-1 shrink-0 text-sm leading-5 text-[#58718c]">{aiReady ? "Ask about the app or Notebook skills." : "Your LedgerLite helper."}</p>
           {guestError && <p className="mt-3 rounded-xl bg-[#fff4c8] p-3 text-sm font-semibold" role="alert">{guestError}</p>}
           {aiReady === null && <p className="mt-3 text-sm text-[#58718c]">Checking chat availability...</p>}
           {aiReady === false && <p className="mt-3 rounded-xl bg-[#fff4c8] p-3 text-sm font-semibold">AI chat is temporarily unavailable. Please try again later.</p>}
@@ -169,6 +171,9 @@ export function LedgerLiteAgent() {
             {messages.length === 0 && <p className="text-sm text-[#58718c]">What would you like to know?</p>}
             {messages.map((message) => <div key={message.id} className={`max-w-[90%] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm leading-6 ${message.role === "user" ? "self-end rounded-br-sm bg-[#1267c9] text-white" : "self-start rounded-bl-sm bg-white text-[#082d63] shadow-sm"}`}>
               {message.text}
+              {message.sources && message.sources.length > 0 && <div className="mt-2 flex flex-wrap gap-1 border-t border-[#d9edf7] pt-2">
+                {message.sources.map((source) => <Link key={source.skill} href={source.href} className="rounded-md bg-[#e5f6ff] px-2 py-1 text-[11px] font-bold text-[#0759a8] hover:underline">Notebook Skill {source.skill}</Link>)}
+              </div>}
             </div>)}
             {asking && <div className="self-start rounded-2xl bg-white px-3 py-2 text-sm text-[#58718c]">LedgerBot is thinking...</div>}
           </div>}

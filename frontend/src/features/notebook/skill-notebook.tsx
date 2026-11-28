@@ -279,6 +279,18 @@ export function SkillNotebook({
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState(ALL);
   const [selectedNumber, setSelectedNumber] = useState(guide.skills[0]?.number ?? 1);
+  useEffect(() => {
+    function selectFromHash() {
+      const match = window.location.hash.match(/^#skill-(\d+)$/);
+      const number = match ? Number(match[1]) : null;
+      if (number !== null && urduGuide.skills.some((skill) => skill.number === number)) {
+        setSelectedNumber(number);
+      }
+    }
+    selectFromHash();
+    window.addEventListener("hashchange", selectFromHash);
+    return () => window.removeEventListener("hashchange", selectFromHash);
+  }, [urduGuide.skills]);
   const learnedRaw = useSyncExternalStore(subscribeLearned, readLearnedRaw, () => "[]");
   const learned = useMemo(() => parseLearned(learnedRaw), [learnedRaw]);
   const [mobileContentsOpen, setMobileContentsOpen] = useState(false);

@@ -68,7 +68,8 @@ Do not memorize code. Understand the request journey and the decision behind eac
 | 45 | Reporting aggregates, invoice filters and Chart.js | Implemented end-to-end |
 | 46 | Docker deployment, GitHub Actions CI and cloud environment config | Implemented; frontend and backend live on Vercel |
 | 47 | LedgerBot read-only assistant foundation | Day 1 implemented; model call covered in Skill 48 |
-| 48 | LedgerBot model call and prompt boundary | Day 2 code implemented; Google AI Studio key pending |
+| 48 | LedgerBot model call and prompt boundary | Implemented with account and guest access |
+| 49 | Notebook retrieval-augmented generation (RAG) | Implemented with local skill retrieval and source links |
 
 ---
 
@@ -2997,18 +2998,15 @@ Putting a model API key in the browser would expose it. An unauthenticated endpo
 
 ### LedgerLite solution
 
-`frontend/src/components/ledgerlite-agent.tsx` implements a question form and loading, answer, and error states. `frontend/src/app/api/assistant/chat/route.ts` first verifies the HttpOnly cookie through FastAPI `/auth/me`, then sends a 2–500 character question to the Gemini API from the server. Google AI Studio is the default provider and requires server-only `GOOGLE_GEMINI_API_KEY`. Vercel AI Gateway remains optional with `AI_PROVIDER=vercel`. No invoice, payment, tenant ID, token, or database record is sent to the model. The separate read-only snapshot endpoint stays in place.
+`frontend/src/components/ledgerlite-agent.tsx` displays a chat history and source links. `frontend/src/app/api/assistant/chat/route.ts` verifies either an account session through `/auth/me` or a short-lived guest session through FastAPI before calling the model. The server sends the current question, up to six recent chat messages, and relevant public Notebook excerpts. Google AI Studio is the default provider with server-only `GOOGLE_GEMINI_API_KEY`; Vercel AI Gateway remains optional. No invoice, payment, tenant ID, token, contact detail, or private database record is sent to the model. The separate account-only invoice snapshot stays in place.
 
 ### Code
 
 ```ts
 const token = (await cookies()).get("access_token")?.value;
-if (!token) return reply("Sign in to ask LedgerBot.", 401);
-const auth = await fetch(`${apiUrl}/auth/me`, {
-  headers: { Authorization: `Bearer ${token}` },
-  cache: "no-store",
-});
-if (!auth.ok) return reply("Session expired. Please sign in again.", 401);
+const guestToken = (await cookies()).get("assistant_guest")?.value;
+if (!token && !guestToken) return reply("Complete the guest form to ask LedgerBot.", 401);
+// Verify the account or consume a guest question before a model call.
 ```
 
 ```ts
@@ -3022,13 +3020,13 @@ await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:ge
 ### Benefits
 
 - Neither the model key nor the session token enters the browser bundle.
-- The live session check blocks expired or revoked tokens before a model request.
+- The live account or guest-session check blocks expired and revoked tokens before a model request.
 - Input length, output token limit, and timeout help control quota and cost.
 - The UI shows clear messages for 401, 429, and provider failures.
 
 ### Note
 
-Save the Google AI Studio key to the Vercel frontend project as `GOOGLE_GEMINI_API_KEY`. The existing `GEMINI_API_KEY` is a Vercel Gateway key, not a Google key. Google's free-tier limits and data terms apply. Until the selected provider has a key, the chat form stays hidden and the route returns `503`. AI answers are guidance, not accounting source of truth. Users can include private details in their own prompts, so the UI advises against doing so. Day 3 will decide the approved tenant-scoped context and tool design.
+The Google key is kept server-side. The chat form is hidden if the selected provider is unavailable. AI answers are guidance, not accounting source of truth. Guests provide name, email and phone, which are stored in PostgreSQL but are not sent to the model; guest identity details are format-checked, not ownership-verified. Users can include private details in their prompts, so the UI advises against doing so. LedgerBot has no write tools or access to private accounting records.
 
 The live Vercel Gateway returned `403 customer_verification_required`. At the user's choice, direct Google AI Studio is now the default; Gateway code runs only with `AI_PROVIDER=vercel`. Both paths use the same session and tenant checks.
 
@@ -3041,7 +3039,7 @@ The live Vercel Gateway returned `403 customer_verification_required`. At the us
 The cookie may contain an expired, revoked, or invalid token. The backend verifies the current session.
 
 **Q3. What data is sent to the model?**
-Only the typed question and app-help system instruction. No financial records or credentials.
+The current question, up to six recent chat messages, the app-help instruction and retrieved public Notebook excerpts. No financial records, contact details, or credentials.
 
 **Q4. What does the prompt boundary guarantee?**
 It guides behavior but offers no mathematical guarantee. Sensitive actions must be enforced by server authorization.
@@ -3051,6 +3049,58 @@ A provider `429` becomes a retry message; a timeout becomes a controlled `504`. 
 
 **Q6. Why is this not an autonomous agent?**
 It is one model call without tools, a planning loop, or permission to modify records.
+
+---
+
+## Skill 49 — Notebook retrieval-augmented generation (RAG)
+
+### Define
+
+RAG retrieves relevant source material before a model answers. It grounds the reply in project documentation instead of relying only on the model's memory.
+
+### Problem
+
+LedgerBot knew a short app navigation guide but could not read the 48-skill Notebook. This made technical and interview answers generic, and a model could invent a feature that does not exist.
+
+### LedgerLite solution
+
+`assistant-retrieval.ts` reads the existing Roman Urdu or English Notebook guide. `assistant-retrieval-core.ts` splits each skill into a summary and interview-question chunks, ranks them against the user's terms, and sends at most three relevant excerpts to the server-side model call. The reply includes links to the matched Notebook skills. The verified app navigation guide still overrides retrieved material, and financial records are never retrieved.
+
+### Code
+
+```ts
+const notebook = retrieveNotebook(question.trim());
+const prompt = contextualQuestion(question.trim(), history, notebook.context);
+return NextResponse.json({ answer, sources: notebook.sources });
+```
+
+### Benefits
+
+- Answers can use the actual project notes and show where the explanation came from.
+- Only short matching excerpts are sent, keeping model input smaller than the whole guide.
+- The Notebook remains the single source file; no second database or embedding key is needed for this small fixed corpus.
+- Public learning notes are separate from private accounting records.
+
+### Note
+
+This is lexical retrieval, not vector or semantic search. Synonyms and vague questions may miss a relevant section. A source link means the excerpt was supplied to the model; it does not guarantee every sentence of the generated answer is correct. The model must still say when the guide does not cover a detail.
+
+### Interview questions
+
+**Q1. Where does the knowledge come from?**
+From the same Markdown guides that render `/notebook`, parsed into skill summaries and Q&A chunks on the server.
+
+**Q2. Why not send the entire guide to Gemini?**
+The whole guide wastes tokens, raises latency and can distract the answer. Retrieval selects a small relevant subset.
+
+**Q3. Is a vector database required for RAG?**
+No. RAG means retrieval plus generation. For 49 fixed skills, local lexical ranking is sufficient; embeddings can be considered when the corpus grows or vocabulary mismatch becomes measurable.
+
+**Q4. What is sent to the model?**
+The question, a short recent chat window, verified app guidance and matched public Notebook excerpts. Private tenant records and guest contact details are not included.
+
+**Q5. What is the limitation of the source links?**
+They identify which Notebook skills were retrieved. They are evidence for checking the answer, not proof that the model interpreted every excerpt correctly.
 
 ---
 

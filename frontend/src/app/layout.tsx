@@ -10,7 +10,7 @@ const siteUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL
 
 const title = "LedgerLite · Full-stack internship project";
 const description =
-  "A multi-tenant accounting workspace built with Next.js and FastAPI during my PSEB internship: 47 topics across the full stack.";
+  "A multi-tenant accounting workspace built with Next.js and FastAPI during my PSEB internship: 49 documented topics across the full stack.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),

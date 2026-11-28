@@ -68,7 +68,8 @@ Code ratta nahi karna. Har snippet ki request journey aur decision samajhna hai.
 | 45 | Reporting aggregates, invoice filters and Chart.js | Implemented end-to-end |
 | 46 | Docker deployment, GitHub Actions CI and cloud environment config | Implemented; frontend and backend live on Vercel |
 | 47 | LedgerBot read-only assistant foundation | Day 1 implemented; model call covered in Skill 48 |
-| 48 | LedgerBot model call and prompt boundary | Day 2 code implemented; Google AI Studio key pending |
+| 48 | LedgerBot model call and prompt boundary | Account aur guest access ke saath implemented |
+| 49 | Notebook retrieval-augmented generation (RAG) | Local skill retrieval aur source links ke saath implemented |
 
 ---
 
@@ -2997,18 +2998,15 @@ Browser mein API key rakhne se key leak ho sakti thi. Bina session check ke publ
 
 ### LedgerLite solution
 
-`frontend/src/components/ledgerlite-agent.tsx` question form, loading aur answer/error states rakhta hai. `frontend/src/app/api/assistant/chat/route.ts` pehle HttpOnly cookie aur FastAPI `/auth/me` se current session verify karta hai, phir 2–500 character question server se Gemini API ko bhejta hai. Default provider Google AI Studio hai; server-only `GOOGLE_GEMINI_API_KEY` chahiye. Vercel AI Gateway `AI_PROVIDER=vercel` se optional hai. Model ko koi invoice, payment, tenant ID, token ya database record nahi bheja jata. Snapshot ka separate read-only endpoint pehle jaisa rehta hai.
+`frontend/src/components/ledgerlite-agent.tsx` chat history aur source links dikhata hai. `frontend/src/app/api/assistant/chat/route.ts` model call se pehle account session `/auth/me` se ya short-lived guest session FastAPI se verify karta hai. Server current question, maximum six recent chat messages aur relevant public Notebook excerpts model ko bhejta hai. Default provider Google AI Studio hai; server-only `GOOGLE_GEMINI_API_KEY` use hoti hai. Vercel AI Gateway optional hai. Model ko invoice, payment, tenant ID, token, contact detail ya private database record nahi bheja jata. Account-only invoice snapshot separate rehta hai.
 
 ### Code
 
 ```ts
 const token = (await cookies()).get("access_token")?.value;
-if (!token) return reply("Sign in to ask LedgerBot.", 401);
-const auth = await fetch(`${apiUrl}/auth/me`, {
-  headers: { Authorization: `Bearer ${token}` },
-  cache: "no-store",
-});
-if (!auth.ok) return reply("Session expired. Please sign in again.", 401);
+const guestToken = (await cookies()).get("assistant_guest")?.value;
+if (!token && !guestToken) return reply("Complete the guest form to ask LedgerBot.", 401);
+// Account ya guest session verify karo, phir model call karo.
 ```
 
 ```ts
@@ -3022,13 +3020,13 @@ await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:ge
 ### Benefits
 
 - API key aur session token browser bundle mein expose nahi hote.
-- Live session check expired/revoked token ko model request se pehle rokta hai.
+- Live account ya guest-session check expired/revoked token ko model request se pehle rokta hai.
 - Input length, output token limit aur timeout quota/cost control mein madad karte hain.
 - UI 401, 429 aur provider failure ko clear message mein dikhati hai.
 
 ### Note
 
-Google AI Studio key ko Vercel frontend project mein `GOOGLE_GEMINI_API_KEY` ke naam se save karna hoga. Existing `GEMINI_API_KEY` Vercel Gateway key hai, Google key nahi. Google free-tier limits aur data terms apply hoti hain. Jab selected provider ki key nahi hoti chat form hidden rehta hai aur route `503` deta hai. AI answer advice hai, accounting source of truth nahi. User apne prompt mein private information likh sakta hai, is liye UI us se bachne ko kehti hai. Day 3 mein approved tenant-scoped context aur tool design decide hoga.
+Google key server-side rakhi jati hai. Selected provider unavailable ho to chat form hidden rehta hai. AI answer guidance hai, accounting source of truth nahi. Guest ka name, email aur phone PostgreSQL mein save hote hain lekin model ko nahi bheje jate; in ka format check hota hai, ownership verify nahi hoti. User apne prompt mein private details likh sakta hai, is liye UI us se bachne ko kehti hai. LedgerBot ke paas write tools ya private accounting records ka access nahi.
 
 Live Vercel Gateway ne `403 customer_verification_required` diya. Is liye user ke choice par default direct Google AI Studio provider hai; Gateway code `AI_PROVIDER=vercel` par hi use hota hai. Ye app-level provider switch hai, authentication/tenant checks dono paths par same rehte hain.
 
@@ -3041,7 +3039,7 @@ Live Vercel Gateway ne `403 customer_verification_required` diya. Is liye user k
 Cookie mein expired, revoked ya invalid token bhi ho sakta hai. Backend current session verify karta hai.
 
 **Q3. Model ko kaunsa data bheja jata hai?**
-Abhi sirf user ka typed question aur app-help system instruction. Financial records aur credentials nahi.
+Current question, maximum six recent chat messages, app-help instruction aur retrieved public Notebook excerpts. Financial records, contact details aur credentials nahi.
 
 **Q4. Prompt boundary kya guarantee karti hai?**
 Model ko expected behavior batati hai, magar mathematically guarantee nahi deti. Sensitive actions server authorization se enforce karne honge.
@@ -3051,6 +3049,58 @@ Provider `429` par retry message; timeout par controlled `504`. UI crash nahi ho
 
 **Q6. Isay autonomous agent kyun nahi kehte?**
 Ye single model call hai. Is ke paas tools, planning loop, ya records change karne ki capability nahi.
+
+---
+
+## Skill 49 — Notebook retrieval-augmented generation (RAG)
+
+### Define
+
+RAG mein model jawab dene se pehle relevant source material retrieve karta hai. Is se jawab project notes par grounded ho sakta hai, sirf model ki memory par nahi.
+
+### Problem
+
+LedgerBot ko chhoti app navigation guide pata thi, magar 48-skill Notebook ka content direct source ke taur par nahi milta tha. Technical aur interview answers generic ho sakte the, aur model nonexistent feature bhi bata sakta tha.
+
+### LedgerLite solution
+
+`assistant-retrieval.ts` existing Roman Urdu ya English Notebook guide read karta hai. `assistant-retrieval-core.ts` har skill ko summary aur interview Q&A chunks mein baant kar user ke terms ke mutabiq rank karta hai. Maximum teen relevant excerpts server-side model call ko milte hain. Jawab ke saath matched Notebook skill links aate hain. Verified app guide retrieved material se upar rehti hai; financial records retrieve nahi hote.
+
+### Code
+
+```ts
+const notebook = retrieveNotebook(question.trim());
+const prompt = contextualQuestion(question.trim(), history, notebook.context);
+return NextResponse.json({ answer, sources: notebook.sources });
+```
+
+### Benefits
+
+- Jawab actual project notes se aa sakta hai aur source link dikhata hai.
+- Poori guide bhejne ke bajaye chhote matching excerpts model input kam rakhte hain.
+- Notebook single source rehti hai; is chhoti fixed collection ke liye doosra database ya embedding key nahi chahiye.
+- Public learning notes private accounting data se separate hain.
+
+### Note
+
+Ye lexical retrieval hai, vector/semantic search nahi. Synonyms ya vague sawal relevant section miss kar sakte hain. Source link ka matlab excerpt model ko diya gaya; is se generated answer ke har jumle ki correctness guarantee nahi hoti. Jahan guide detail cover na kare, bot ko ye saaf kehna chahiye.
+
+### Interview questions
+
+**Q1. Knowledge kahan se aati hai?**
+Wohi Markdown guides jo `/notebook` render karti hain; server inhein skill summaries aur Q&A chunks mein parse karta hai.
+
+**Q2. Poori guide Gemini ko kyun nahi bhejte?**
+Puri guide tokens aur latency barhati hai aur jawab distract kar sakti hai. Retrieval relevant chhota subset select karti hai.
+
+**Q3. Kya RAG ke liye vector database lazmi hai?**
+Nahi. RAG ka matlab retrieval plus generation hai. 49 fixed skills ke liye local lexical ranking kaafi hai; corpus barhe ya vocabulary mismatch measurable ho to embeddings consider kar sakte hain.
+
+**Q4. Model ko kya bheja jata hai?**
+Question, recent chat ka chhota hissa, verified app guidance aur matched public Notebook excerpts. Private tenant records aur guest contact details nahi.
+
+**Q5. Source links ki limitation kya hai?**
+Ye batate hain kaun si Notebook skills retrieve hui. Answer check karne ka evidence hain, model ne har excerpt sahi samjha iska proof nahi.
 
 ---
 
