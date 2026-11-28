@@ -39,7 +39,7 @@ export function GET(request: NextRequest) {
   );
 }
 
-async function askGoogle(question: string, history: ChatTurn[], notebook: ReturnType<typeof retrieveNotebook>) {
+async function askGoogle(question: string, history: ChatTurn[], notebook: Awaited<ReturnType<typeof retrieveNotebook>>) {
   const key = process.env.GOOGLE_GEMINI_API_KEY;
   if (!key) return reply("Google AI Studio key is not configured yet.", 503);
 
@@ -77,7 +77,7 @@ async function askGoogle(question: string, history: ChatTurn[], notebook: Return
     };
     const answer = result.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("").trim();
     if (!answer) return reply("AI returned no answer. Please try another question.", 502);
-    return NextResponse.json({ answer: groundLedgerBotAnswer(question, answer), sources: notebook.sources }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ answer: groundLedgerBotAnswer(question, answer), sources: notebook.sources, retrieval: notebook.retrieval }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("ledgerbot.google_request_failed", { reason: error instanceof Error ? error.name : "unknown" });
     return error instanceof Error && error.name === "TimeoutError"
@@ -86,7 +86,7 @@ async function askGoogle(question: string, history: ChatTurn[], notebook: Return
   }
 }
 
-async function askVercel(question: string, history: ChatTurn[], notebook: ReturnType<typeof retrieveNotebook>, request: NextRequest) {
+async function askVercel(question: string, history: ChatTurn[], notebook: Awaited<ReturnType<typeof retrieveNotebook>>, request: NextRequest) {
   const key = oidcToken(request) || gatewayKey;
   if (!key) return reply("Vercel AI Gateway is not configured yet.", 503);
 
@@ -128,7 +128,7 @@ async function askVercel(question: string, history: ChatTurn[], notebook: Return
     const result = await response.json() as { choices?: { message?: { content?: string | null } }[] };
     const answer = result.choices?.[0]?.message?.content?.trim();
     if (!answer) return reply("AI returned no answer. Please try another question.", 502);
-    return NextResponse.json({ answer: groundLedgerBotAnswer(question, answer), sources: notebook.sources }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ answer: groundLedgerBotAnswer(question, answer), sources: notebook.sources, retrieval: notebook.retrieval }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("ledgerbot.gateway_request_failed", { reason: error instanceof Error ? error.name : "unknown" });
     return error instanceof Error && error.name === "TimeoutError"
@@ -200,7 +200,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ answer: knownAnswer }, { headers: { "Cache-Control": "no-store" } });
   }
 
-  const notebook = retrieveNotebook(question.trim());
+  const notebook = await retrieveNotebook(question.trim());
   return provider === "google"
     ? askGoogle(question.trim(), history, notebook)
     : askVercel(question.trim(), history, notebook, request);

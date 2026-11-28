@@ -70,6 +70,7 @@ Code ratta nahi karna. Har snippet ki request journey aur decision samajhna hai.
 | 47 | LedgerBot read-only assistant foundation | Day 1 implemented; model call covered in Skill 48 |
 | 48 | LedgerBot model call and prompt boundary | Account aur guest access ke saath implemented |
 | 49 | Notebook retrieval-augmented generation (RAG) | Local skill retrieval aur source links ke saath implemented |
+| 50 | Neon pgvector semantic retrieval | Google embeddings aur Neon vector search ke saath implemented |
 
 ---
 
@@ -3064,12 +3065,12 @@ LedgerBot ko chhoti app navigation guide pata thi, magar 48-skill Notebook ka co
 
 ### LedgerLite solution
 
-`assistant-retrieval.ts` existing Roman Urdu ya English Notebook guide read karta hai. `assistant-retrieval-core.ts` har skill ko summary aur interview Q&A chunks mein baant kar user ke terms ke mutabiq rank karta hai. Maximum teen relevant excerpts server-side model call ko milte hain. Jawab ke saath matched Notebook skill links aate hain. Verified app guide retrieved material se upar rehti hai; financial records retrieve nahi hote.
+`assistant-retrieval.ts` existing Roman Urdu ya English Notebook guide read karta hai. `assistant-retrieval-core.ts` har skill ko summary aur interview Q&A chunks mein baantta hai. Neon vector search matching summaries dhoondti hai; embedding ya database unavailable ho to local term ranking fallback hai. Maximum teen relevant excerpts server-side model call ko milte hain. Jawab ke saath matched Notebook skill links aate hain. Verified app guide retrieved material se upar rehti hai; financial records retrieve nahi hote.
 
 ### Code
 
 ```ts
-const notebook = retrieveNotebook(question.trim());
+const notebook = await retrieveNotebook(question.trim());
 const prompt = contextualQuestion(question.trim(), history, notebook.context);
 return NextResponse.json({ answer, sources: notebook.sources });
 ```
@@ -3078,12 +3079,12 @@ return NextResponse.json({ answer, sources: notebook.sources });
 
 - Jawab actual project notes se aa sakta hai aur source link dikhata hai.
 - Poori guide bhejne ke bajaye chhote matching excerpts model input kam rakhte hain.
-- Notebook single source rehti hai; is chhoti fixed collection ke liye doosra database ya embedding key nahi chahiye.
+- Notebook Markdown source of truth rehti hai; Neon mein uski public summaries ki searchable copy hoti hai.
 - Public learning notes private accounting data se separate hain.
 
 ### Note
 
-Ye lexical retrieval hai, vector/semantic search nahi. Synonyms ya vague sawal relevant section miss kar sakte hain. Source link ka matlab excerpt model ko diya gaya; is se generated answer ke har jumle ki correctness guarantee nahi hoti. Jahan guide detail cover na kare, bot ko ye saaf kehna chahiye.
+Google embedding API aur Neon available hon to vector search use hoti hai; keyword retrieval fallback hai. Source link ka matlab excerpt model ko diya gaya; is se generated answer ke har jumle ki correctness guarantee nahi hoti. Jahan guide detail cover na kare, bot ko ye saaf kehna chahiye.
 
 ### Interview questions
 
@@ -3094,13 +3095,70 @@ Wohi Markdown guides jo `/notebook` render karti hain; server inhein skill summa
 Puri guide tokens aur latency barhati hai aur jawab distract kar sakti hai. Retrieval relevant chhota subset select karti hai.
 
 **Q3. Kya RAG ke liye vector database lazmi hai?**
-Nahi. RAG ka matlab retrieval plus generation hai. 49 fixed skills ke liye local lexical ranking kaafi hai; corpus barhe ya vocabulary mismatch measurable ho to embeddings consider kar sakte hain.
+Nahi. RAG ka matlab retrieval plus generation hai. LedgerLite mein Neon vector search aur local keyword fallback dono hain; vector path synonyms aur vague wording mein help karta hai.
 
 **Q4. Model ko kya bheja jata hai?**
 Question, recent chat ka chhota hissa, verified app guidance aur matched public Notebook excerpts. Private tenant records aur guest contact details nahi.
 
 **Q5. Source links ki limitation kya hai?**
 Ye batate hain kaun si Notebook skills retrieve hui. Answer check karne ka evidence hain, model ne har excerpt sahi samjha iska proof nahi.
+
+---
+
+## Skill 50 — Neon pgvector semantic retrieval
+
+### Define
+
+Embedding text ko numbers ke vector mein badalti hai. Similar meaning wale vectors aam tor par qareeb hote hain. pgvector PostgreSQL mein ye vectors store aur compare karta hai.
+
+### Problem
+
+Keyword matching useful Notebook skill miss kar sakti hai agar sawal aur note mein words different hon. Puri guide Gemini ko bhejne se context aur response time dono barhte hain.
+
+### LedgerLite solution
+
+`backend/migrations/versions/c4d3e2f1a0b9_add_notebook_vectors.py` pgvector enable karke `notebook_vectors` table banati hai. Protected `/api/assistant/index-notebook` route har skill ki English aur Roman Urdu summary ko `gemini-embedding-2` se 768-dimensional vector mein index karta hai. `assistant-retrieval.ts` sawal embed karke Neon mein cosine search karti hai aur maximum teen public Notebook excerpts aur source links model ko deti hai. Vector search fail ho to keyword fallback chat chalata rehta hai. Private customer/invoice data index nahi hota.
+
+### Code
+
+```ts
+const rows = await db`
+  SELECT skill_number, title, content,
+         1 - (embedding <=> ${JSON.stringify(values)}::vector) AS similarity
+  FROM notebook_vectors
+  WHERE language = ${languageFor(question)}
+  ORDER BY embedding <=> ${JSON.stringify(values)}::vector
+  LIMIT 6
+`;
+```
+
+### Benefits
+
+- Exact wording different ho tab bhi related concept mil sakta hai.
+- Source link se reader matched Notebook skill khud verify kar sakta hai.
+- Existing Neon database vectors store karti hai; alag vector service nahi chahiye.
+- Content hash ki wajah se unchanged summary dobara embed nahi hoti.
+
+### Note
+
+Vector index public Notebook ki derived copy hai. Guide update ho to protected index route dobara chalana hota hai. Similarity answer ki correctness ka proof nahi. Indexing aur sawal embedding Google API quota use karte hain.
+
+### Interview questions
+
+**Q1. Indexing flow kya hai?**
+Notebook Markdown read karo, skill-wise split karo, har summary embed karo, aur vector plus source metadata Neon mein upsert karo.
+
+**Q2. Sawal par kya hota hai?**
+Server chat access validate karta hai, sawal embed karta hai, nearest public Notebook vectors dhoondta hai, matching excerpts prompt mein daalta hai aur answer source links ke saath deta hai.
+
+**Q3. Cosine distance kyun?**
+Ye vector direction compare karti hai jo semantic similarity ke liye useful hai. pgvector ka `<=>` operator cosine distance deta hai.
+
+**Q4. Neon ya embeddings fail ho jayein to?**
+Chat existing local keyword retrieval use karti hai. Gap fill karne ke liye private tenant records read nahi hote.
+
+**Q5. Index route protected kyun hai?**
+Reindexing database mein write karti hai aur embedding quota kharch karti hai; isliye sirf server-side admin token se chalti hai.
 
 ---
 
