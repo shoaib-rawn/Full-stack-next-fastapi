@@ -5,6 +5,7 @@ import { useQueryClient, type QueryFunction, type QueryKey } from "@tanstack/rea
 
 import { RequestAnimation, type FlowName } from "@/components/request-animation";
 import { withMinDuration } from "@/lib/demo-delay";
+import { BUSINESS_MODE } from "@/lib/app-mode";
 import {
   getSeenServerSnapshot,
   getSeenSnapshot,
@@ -82,7 +83,7 @@ export function RevealZone({
       });
   }
 
-  if (seen && !playing) {
+  if (BUSINESS_MODE || (seen && !playing)) {
     return (
       <div className={`${revealedNow ? "ll-reveal" : ""} ${className}`}>{children}</div>
     );

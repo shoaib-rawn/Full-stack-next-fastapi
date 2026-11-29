@@ -6,6 +6,7 @@ import { CustomersList } from "@/features/customers/components/customers-list";
 import { CreateCustomerForm } from "@/features/customers/components/create-customer-form";
 import { ImportCustomers } from "@/features/customers/components/import-customers";
 import { getCurrentUser } from "@/lib/server-auth";
+import { BUSINESS_MODE } from "@/lib/app-mode";
 export default function CustomersPage() {
   return (
     <main className="mx-auto min-h-[calc(100vh-76px)] max-w-7xl p-4 sm:p-6 lg:min-h-screen">
@@ -21,7 +22,7 @@ export default function CustomersPage() {
             Create a record, open its details, update information or remove it from one clear workflow.
           </p>
         </div>
-        <div className="bg-[#073979] p-6 text-white sm:p-8">
+        {BUSINESS_MODE ? <div className="bg-[#073979] p-6 text-white sm:p-8"><h2 className="text-xl font-black">Customer records</h2><p className="mt-3 leading-7 text-[#cceaff]">Add customers individually or import a CSV file.</p></div> : <div className="bg-[#073979] p-6 text-white sm:p-8">
           <p className="text-xs font-black uppercase tracking-widest text-[#ffd65a]">Data journey</p>
           <div className="mt-4 flex flex-wrap items-center gap-2 text-sm font-black">
             <span className="rounded-lg bg-[#159447] px-3 py-2">+ Create</span>
@@ -37,7 +38,7 @@ export default function CustomersPage() {
               <MiniSync />
             </ConceptStep>
           </div>
-        </div>
+        </div>}
       </section>
       <div className="mt-6">
         <CreateCustomerForm />

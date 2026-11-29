@@ -6,6 +6,7 @@ import { ConceptStep, MiniFetch, MiniOneQuery, MiniSession } from "@/components/
 import { RevealZone } from "@/components/reveal-zone";
 import { customerKeys, useCustomers } from "@/features/customers/hooks";
 import { formatMoney } from "@/lib/money";
+import { BUSINESS_MODE } from "@/lib/app-mode";
 
 import { dashboardKeys, useDashboardSummary } from "../hooks";
 import { InvoiceStatusChart } from "./invoice-status-chart";
@@ -35,14 +36,14 @@ export function DashboardOverview({ fullName, email, role }: DashboardOverviewPr
           </p>
         </div>
 
-        <div className="bg-[#073979] p-6 text-white sm:p-8">
+        {BUSINESS_MODE ? <div className="bg-[#073979] p-6 text-white sm:p-8"><h2 className="text-xl font-black">Your workspace</h2><p className="mt-3 leading-7 text-[#cceaff]">See your customers, invoices and outstanding payments at a glance.</p></div> : <div className="bg-[#073979] p-6 text-white sm:p-8">
           <p className="text-xs font-black uppercase tracking-widest text-[#ffd65a]">What this page proves</p>
           <div className="mt-5 grid gap-3">
             <ConceptStep number="1" title="Verify user" caption="Server side"><MiniSession /></ConceptStep>
             <ConceptStep number="2" title="Real data" caption="TanStack Query"><MiniFetch /></ConceptStep>
             <ConceptStep number="3" title="One request" caption="Counts + totals"><MiniOneQuery /></ConceptStep>
           </div>
-        </div>
+        </div>}
       </section>
 
       <RevealZone id="dashboard-summary" flow="reports" queryKey={dashboardKeys.all} className="mt-6">
@@ -71,7 +72,7 @@ export function DashboardOverview({ fullName, email, role }: DashboardOverviewPr
           <article className="rounded-3xl border-2 border-[#72c8f1] bg-white p-4 shadow-[0_8px_0_rgba(8,45,99,0.07)] sm:p-6">
             <span className="rounded-md bg-[#ccecff] px-2 py-1 text-xs font-black text-[#0759a8]">INVOICE LIFECYCLE</span>
             <h2 className="mt-3 text-xl font-black text-[#082d63] sm:text-2xl">Status distribution</h2>
-            <p className="mt-1 text-sm text-[#58718c]">Chart.js renders the tenant-scoped invoice counts.</p>
+            <p className="mt-1 text-sm text-[#58718c]">{BUSINESS_MODE ? "A breakdown of your invoices by status." : "Chart.js renders the tenant-scoped invoice counts."}</p>
             <div className="mt-4"><InvoiceStatusChart summary={summary.data} /></div>
           </article>
 

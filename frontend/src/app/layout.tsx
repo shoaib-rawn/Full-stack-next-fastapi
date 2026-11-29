@@ -2,15 +2,16 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { QueryProvider } from "@/providers/query-provider";
 import { LedgerLiteAgent } from "@/components/ledgerlite-agent";
+import { BUSINESS_MODE } from "@/lib/app-mode";
 // Absolute base for share links (LinkedIn needs full image URLs). Vercel
 // sets VERCEL_PROJECT_PRODUCTION_URL; locally we fall back to localhost.
 const siteUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL
   ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
   : "http://localhost:3000";
 
-const title = "LedgerLite · Full-stack internship project";
+const title = BUSINESS_MODE ? "LedgerLite · Accounting workspace" : "LedgerLite · Full-stack internship project";
 const description =
-  "A multi-tenant accounting workspace built with Next.js and FastAPI during my PSEB internship: 50 documented topics across the full stack.";
+  BUSINESS_MODE ? "Manage customers, invoices and payments in one workspace." : "A multi-tenant accounting workspace built with Next.js and FastAPI during my PSEB internship: 50 documented topics across the full stack.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),

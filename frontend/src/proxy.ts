@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { BUSINESS_MODE } from "@/lib/app-mode";
 
 type TokenResponse = {
   access_token: string;
@@ -16,6 +17,9 @@ const publicPaths = new Set(["/login", "/signup", "/notebook", "/about"]);
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+  if (BUSINESS_MODE && (pathname === "/notebook" || pathname.startsWith("/notebook/") || pathname === "/journey" || pathname.startsWith("/journey/"))) {
+    return new NextResponse("Not found", { status: 404 });
+  }
   const accessToken = request.cookies.get("access_token")?.value;
 
   const refreshToken = request.cookies.get("refresh_token")?.value;
@@ -100,6 +104,7 @@ export const config = {
     "/login",
     "/signup",
     "/notebook",
+    "/notebook/:path*",
     "/about",
     "/dashboard/:path*",
     "/customers/:path*",

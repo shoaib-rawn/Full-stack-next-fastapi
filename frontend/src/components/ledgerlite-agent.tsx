@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { LEDGERBOT_RESET_EVENT, LEDGERBOT_RESET_STORAGE_KEY, resetLedgerBotSession } from "@/lib/ledgerbot-client-session";
 import type { NotebookSource } from "@/lib/assistant-retrieval-core";
+import { BUSINESS_MODE } from "@/lib/app-mode";
 
 type ChatMessage = { id: number; role: "user" | "assistant"; text: string; sources?: NotebookSource[] };
 
@@ -155,7 +156,7 @@ export function LedgerLiteAgent() {
             <strong className="text-lg">Meet LedgerBot</strong>
             <button type="button" onClick={() => setOpen(false)} aria-label="Close assistant" className="grid size-8 place-items-center rounded-full bg-[#e5f6ff] text-xl">×</button>
           </div>
-          <p className="mt-1 shrink-0 text-sm leading-5 text-[#58718c]">{aiReady ? "Ask about the app or Notebook skills." : "Your LedgerLite helper."}</p>
+          <p className="mt-1 shrink-0 text-sm leading-5 text-[#58718c]">{aiReady ? (BUSINESS_MODE ? "Ask about customers, invoices, payments and your workspace." : "Ask about the app or Notebook skills.") : "Your LedgerLite helper."}</p>
           {guestError && <p className="mt-3 rounded-xl bg-[#fff4c8] p-3 text-sm font-semibold" role="alert">{guestError}</p>}
           {aiReady === null && <p className="mt-3 text-sm text-[#58718c]">Checking chat availability...</p>}
           {aiReady === false && <p className="mt-3 rounded-xl bg-[#fff4c8] p-3 text-sm font-semibold">AI chat is temporarily unavailable. Please try again later.</p>}

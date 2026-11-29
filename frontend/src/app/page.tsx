@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import { LedgerLogo } from "@/components/ledger-logo";
 import Image from "next/image";
 import { IntentLink } from "@/components/intent-link";
+import { BUSINESS_MODE } from "@/lib/app-mode";
+import Link from "next/link";
 
 import { ApiStatus } from "@/components/api-status";
 import { DailyAyah } from "@/components/daily-ayah";
@@ -38,6 +40,7 @@ const majorSkills = [
 ];
 
 export default function Home() {
+  if (BUSINESS_MODE) return <main className="min-h-screen bg-[#f5faff] text-[#082d63]"><nav className="mx-auto flex max-w-6xl items-center justify-between p-6"><div className="flex items-center gap-3"><LedgerLogo /><strong className="text-xl">LedgerLite</strong></div><Link className="font-bold text-[#1267c9]" href="/login">Sign in</Link></nav><section className="mx-auto max-w-6xl px-6 py-20"><p className="font-bold uppercase tracking-widest text-[#1267c9]">Your accounting workspace</p><h1 className="mt-5 max-w-3xl text-4xl font-black sm:text-6xl">Invoices and payments, made clear.</h1><p className="mt-6 max-w-xl text-lg leading-8 text-[#58718c]">Keep customers, invoices and payments organized in one workspace.</p><div className="mt-8 flex flex-wrap gap-3"><Link href="/signup" className="rounded-xl bg-[#1267c9] px-6 py-3 font-bold text-white">Create workspace</Link><Link href="/login" className="rounded-xl border-2 border-[#1267c9] px-6 py-3 font-bold text-[#1267c9]">Sign in</Link></div></section></main>;
   return (
     <main className="min-h-screen overflow-hidden bg-[#f5faff] text-[#0b2e59]">
       <section className="relative isolate border-b-4 border-[#ffd65a] bg-linear-to-br from-[#073979] via-[#0e61b8] to-[#082d63] px-5 pb-16 pt-6 text-white sm:px-8 lg:px-12 lg:pb-20">

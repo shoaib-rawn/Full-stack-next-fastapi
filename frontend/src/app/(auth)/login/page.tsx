@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { RegistrationMessage } from "@/components/auth/registration-message";
 import { LoginForm } from "@/components/auth/login-form";
 import { NotebookTeaser } from "@/features/notebook/notebook-teaser";
+import { BUSINESS_MODE } from "@/lib/app-mode";
 export default function LoginPage() {
   return (
     <section>
@@ -33,7 +34,7 @@ export default function LoginPage() {
         </Link>
       </p>
 
-      <NotebookTeaser />
+      {!BUSINESS_MODE && <NotebookTeaser />}
     </section>
   );
 }

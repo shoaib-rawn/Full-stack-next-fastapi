@@ -2,12 +2,14 @@ import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { groundLedgerBotAnswer, ledgerBotInstruction } from "@/lib/assistant-grounding";
 import { retrieveNotebook } from "@/lib/assistant-retrieval";
+import { BUSINESS_MODE } from "@/lib/app-mode";
 
 const apiUrl = process.env.API_URL ?? "http://127.0.0.1:8000";
 const provider = process.env.AI_PROVIDER === "vercel" ? "vercel" : "google";
 const gatewayKey = process.env.AI_GATEWAY_API_KEY || process.env.GEMINI_API_KEY;
 const modelTimeoutMs = 30_000;
 type ChatTurn = { role: "user" | "assistant"; text: string };
+type NotebookContext = { context: string; sources: { skill: number; title: string; href: string }[]; retrieval: string };
 
 function contextualQuestion(question: string, history: ChatTurn[], reference: string): string {
   const conversation = history.map((turn) => `${turn.role === "user" ? "Visitor" : "LedgerBot"}: ${turn.text}`).join("\n");
@@ -39,7 +41,7 @@ export function GET(request: NextRequest) {
   );
 }
 
-async function askGoogle(question: string, history: ChatTurn[], notebook: Awaited<ReturnType<typeof retrieveNotebook>>) {
+async function askGoogle(question: string, history: ChatTurn[], notebook: NotebookContext) {
   const key = process.env.GOOGLE_GEMINI_API_KEY;
   if (!key) return reply("Google AI Studio key is not configured yet.", 503);
 
@@ -86,7 +88,7 @@ async function askGoogle(question: string, history: ChatTurn[], notebook: Awaite
   }
 }
 
-async function askVercel(question: string, history: ChatTurn[], notebook: Awaited<ReturnType<typeof retrieveNotebook>>, request: NextRequest) {
+async function askVercel(question: string, history: ChatTurn[], notebook: NotebookContext, request: NextRequest) {
   const key = oidcToken(request) || gatewayKey;
   if (!key) return reply("Vercel AI Gateway is not configured yet.", 503);
 
@@ -200,7 +202,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ answer: knownAnswer }, { headers: { "Cache-Control": "no-store" } });
   }
 
-  const notebook = await retrieveNotebook(question.trim());
+  const notebook = BUSINESS_MODE ? { context: "", sources: [], retrieval: "business" as const } : await retrieveNotebook(question.trim());
   return provider === "google"
     ? askGoogle(question.trim(), history, notebook)
     : askVercel(question.trim(), history, notebook, request);

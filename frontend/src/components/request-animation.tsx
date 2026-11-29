@@ -568,6 +568,10 @@ export function RequestAnimation({
     };
   }, [settled, flowName]);
 
+  if (process.env.NEXT_PUBLIC_APP_MODE === "business") {
+    return error ? <p role="alert" className="rounded-xl bg-red-50 p-4 font-bold text-red-700">{error}</p> : null;
+  }
+
   if (demoFlows.has(flowName)) {
     return error ? (
       <FailedRequest flowName={flowName} error={error} />
@@ -1005,7 +1009,7 @@ export function RequestOverlay({
     return () => clearTimeout(timer);
   }, [showFailure]);
 
-  if (!active && !showFailure) return null;
+  if (process.env.NEXT_PUBLIC_APP_MODE === "business" || (!active && !showFailure)) return null;
 
   return (
     <div

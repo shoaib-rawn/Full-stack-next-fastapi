@@ -1,7 +1,7 @@
 // Learning mode is opt-in. Production builds stay fast unless the public
 // build-time flag is explicitly enabled.
 export const LEARNING_MODE =
-  process.env.NEXT_PUBLIC_LEARNING_MODE === "true";
+  process.env.NEXT_PUBLIC_APP_MODE !== "business" && process.env.NEXT_PUBLIC_LEARNING_MODE === "true";
 export const REQUEST_DEMO_MS = LEARNING_MODE ? 5000 : 0;
 
 function wait(ms: number) {

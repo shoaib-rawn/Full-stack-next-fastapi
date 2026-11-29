@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { LogoutButton } from "@/components/auth/logout-button";
+import { BUSINESS_MODE } from "@/lib/app-mode";
 
 type IconName =
   | "dashboard"
@@ -149,6 +150,7 @@ function NavSections({
   return (
     <div className={compact ? "space-y-3" : "space-y-6"}>
       {sections.map((section) => {
+        if (BUSINESS_MODE && section.title === "Learning") return null;
         const items = section.items.filter((item) => !item.ownerOnly || isOwner);
         if (!items.length) return null;
 
