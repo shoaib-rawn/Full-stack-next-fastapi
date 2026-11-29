@@ -4,6 +4,7 @@ import { ConceptStep, MiniSync } from "@/components/concept-visuals";
 import { QuietLoading } from "@/components/reveal-zone";
 import { CustomersList } from "@/features/customers/components/customers-list";
 import { CreateCustomerForm } from "@/features/customers/components/create-customer-form";
+import { ImportCustomers } from "@/features/customers/components/import-customers";
 import { getCurrentUser } from "@/lib/server-auth";
 export default function CustomersPage() {
   return (
@@ -40,6 +41,7 @@ export default function CustomersPage() {
       </section>
       <div className="mt-6">
         <CreateCustomerForm />
+        <ImportCustomers />
       </div>
       <Suspense fallback={<CustomersFallback />}>
         <CustomersSection />

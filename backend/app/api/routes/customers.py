@@ -1,4 +1,5 @@
 from typing import Annotated
+from pydantic import BaseModel, Field
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import func, or_, select
@@ -23,6 +24,37 @@ router = APIRouter(
     prefix="/customers",
     tags=["Customers"],
 )
+
+
+class CustomerImport(BaseModel):
+    customers: list[CustomerCreate] = Field(min_length=1, max_length=500)
+
+
+@router.post('/import', status_code=status.HTTP_201_CREATED, summary='Import customers')
+async def import_customers(
+    payload: CustomerImport,
+    current_user: Annotated[User, Depends(get_current_user)],
+    session: AsyncSession = Depends(get_db_session),
+) -> dict[str, int]:
+    emails = [str(item.email) for item in payload.customers if item.email]
+    if any(len(item.display_name.strip()) < 2 for item in payload.customers):
+        raise HTTPException(status_code=422, detail='Each customer needs a name of at least two characters.')
+    if len(emails) != len(set(emails)):
+        raise HTTPException(status_code=409, detail='The file contains duplicate email addresses.')
+    if emails:
+        existing = await session.scalar(select(Customer.id).where(
+            Customer.organization_id == current_user.organization_id,
+            Customer.email.in_(emails),
+        ).limit(1))
+        if existing is not None:
+            raise HTTPException(status_code=409, detail='An email in this file already belongs to a customer in your workspace. No customers were imported.')
+    session.add_all([Customer(organization_id=current_user.organization_id, display_name=item.display_name.strip(), email=item.email) for item in payload.customers])
+    try:
+        await session.commit()
+    except IntegrityError:
+        await session.rollback()
+        raise HTTPException(status_code=409, detail='A duplicate customer email was found. No customers were imported.') from None
+    return {'imported': len(payload.customers)}
 
 
 async def get_customer_or_404(

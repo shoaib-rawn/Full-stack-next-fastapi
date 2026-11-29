@@ -95,6 +95,40 @@ async def owner():
 INT4_OVERFLOW = 2_147_483_648
 
 
+async def test_customer_import_is_atomic_and_scoped(owner) -> None:
+    client, headers = owner
+    email = f"import-{uuid4().hex}@example.com"
+    rows = [{"display_name": "First Customer", "email": email}, {"display_name": "Second Customer", "email": None}]
+    created = await client.post("/customers/import", headers=headers, json={"customers": rows})
+    assert created.status_code == 201
+    assert created.json() == {"imported": 2}
+    conflict = await client.post("/customers/import", headers=headers, json={"customers": [{"display_name": "Not Saved", "email": None}, rows[0]]})
+    assert conflict.status_code == 409
+    listed = await client.get("/customers", headers=headers)
+    assert {item["display_name"] for item in listed.json()["items"]} == {"First Customer", "Second Customer"}
+    duplicate = await client.post("/customers/import", headers=headers, json={"customers": [rows[0], rows[0]]})
+    assert duplicate.status_code == 409
+    assert (await client.post("/customers/import", json={"customers": rows})).status_code == 401
+
+    unique = uuid4().hex
+    slug = f"import-{unique}"
+    try:
+        signup = await client.post("/auth/signup", json={"organization": {"name": "Other Organization", "slug": slug}, "full_name": "Other Owner", "email": f"other-{unique}@example.com", "password": "TemporaryPass123!"})
+        assert signup.status_code == 201
+        login = await client.post("/auth/login", json={"email": f"other-{unique}@example.com", "password": "TemporaryPass123!"})
+        other_headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+        imported = await client.post("/customers/import", headers=other_headers, json={"customers": [rows[0]]})
+        assert imported.status_code == 201
+        other = await client.get("/customers", headers=other_headers)
+        assert len(other.json()["items"]) == 1
+    finally:
+        async with async_session_factory() as session:
+            organization = await session.scalar(select(Organization).where(Organization.slug == slug))
+            if organization is not None:
+                await session.delete(organization)
+                await session.commit()
+
+
 async def test_out_of_range_ids_are_rejected_not_500(owner) -> None:
     client, headers = owner
 
