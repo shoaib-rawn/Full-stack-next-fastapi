@@ -33,11 +33,12 @@ export function RevealZone({
 }) {
   const queryClient = useQueryClient();
   const snapshot = useSyncExternalStore(subscribeSeen, getSeenSnapshot, getSeenServerSnapshot);
-  const seen = isSeen(snapshot, id);
+  const storedSeen = isSeen(snapshot, id);
   const [playing, setPlaying] = useState(false);
   // Only fade in when the user revealed it here; a remembered section is
   // simply clear, with no fade on refresh.
   const [revealedNow, setRevealedNow] = useState(false);
+  const seen = storedSeen || revealedNow;
   const started = useRef(false);
   const mounted = useRef(true);
   // A tap that starts the animation should not also follow a link inside.
@@ -67,7 +68,9 @@ export function RevealZone({
         })
       : withMinDuration(Promise.resolve());
 
-    void replay
+    // A background refetch can hang or retry after the animation reports
+    // success. Never leave the real page hidden indefinitely.
+    void Promise.race([replay, new Promise<void>((resolve) => setTimeout(resolve, 8000))])
       .catch(() => undefined)
       // Short pause so the finished flow can be seen before it closes.
       .then(() => new Promise((resolve) => setTimeout(resolve, 900)))
