@@ -39,3 +39,17 @@ async def test_forecast_uses_completed_months_and_flags_overdue():
 def test_excel_formula_text_is_escaped():
     assert safe_excel_text("=HYPERLINK(\"https://example.com\")").startswith("'")
     assert safe_excel_text(" normal invoice") == " normal invoice"
+
+
+@pytest.mark.asyncio
+async def test_monthly_zscore_flags_unusual_invoicing():
+    today = datetime.now(timezone.utc).date()
+    items = []
+    for offset, amount in zip(range(6, 0, -1), [100, 100, 100, 100, 200, 1000]):
+        index = today.year * 12 + today.month - 1 - offset
+        created = datetime(index // 12, index % 12 + 1, 1, tzinfo=timezone.utc)
+        items.append(SimpleNamespace(id=offset, invoice_number=f'INV-{offset}', created_at=created, total=Decimal(amount), currency='PKR', due_date=None, balance_due=Decimal('0')))
+    result = await invoice_insights(FakeSession(items), 1)
+    assert result['monthly_trend'][0]['unusual'] is True
+    assert result['monthly_trend'][0]['latest_zscore'] > 2
+    assert result['forecast'][0]['estimated_monthly_invoiced'] == '433.33'
