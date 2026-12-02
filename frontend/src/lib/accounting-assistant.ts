@@ -1,7 +1,7 @@
 import "server-only";
 
 type Summary = { total_customers: number; total_invoices: number; issued_invoices: number; partially_paid_invoices: number; paid_invoices: number; void_invoices: number; currency_totals: { currency: string; total_invoiced: string; total_paid: string; total_outstanding: string }[] };
-type Insights = { forecast: { currency: string; estimated_monthly_invoiced: string; invoice_count: number }[]; anomaly_count: number; anomalies: { invoice_number: string; days_overdue: number; currency: string; balance_due: string }[] };
+type Insights = { forecast: { currency: string; estimated_monthly_invoiced: string; invoice_count: number }[]; anomaly_count: number; anomalies: { invoice_number: string; days_overdue: number; currency: string; balance_due: string }[]; monthly_trend: { currency: string; latest_zscore: number | null; unusual: boolean; months: { month: string; invoiced: string }[] }[] };
 
 async function selectTool(question: string): Promise<"summary" | "insights" | null> {
   const key = process.env.GOOGLE_GEMINI_API_KEY;
@@ -31,7 +31,7 @@ async function selectTool(question: string): Promise<"summary" | "insights" | nu
 // user text never becomes SQL, a tenant identifier, or a URL.
 export async function accountingAnswer(question: string, token: string): Promise<string | null> {
   const normalized = question.toLowerCase();
-  const report = /\b(forecast|prediction|predict|anomal\w*|overdue|late|past due|late payment)\b/i.test(normalized);
+  const report = /\b(forecast|prediction|predict|anomal\w*|overdue|late|past due|late payment|trend|z.score)\b/i.test(normalized);
   const summary = /\b(how many|kitn[aeiy]|count|total|balance|outstanding|unpaid|paid|revenue|receivable|customer count)\b/i.test(normalized)
     && /\b(invoice|invoices|customer|customers|payment|payments|balance|outstanding|revenue|receivable|unpaid)\b/i.test(normalized);
   if (!report && !summary) return null;
@@ -46,6 +46,13 @@ export async function accountingAnswer(question: string, token: string): Promise
     if (/forecast|prediction|predict/i.test(normalized)) {
       const lines = data.forecast.map((item) => `${item.currency}: ${item.estimated_monthly_invoiced} per month (${item.invoice_count} invoices in the previous three complete months).`);
       return lines.length ? `Estimated monthly invoicing, based on the previous three complete months:\n${lines.join("\n")}\nThis estimate is not guaranteed income.` : "There is no invoice history in the previous three complete months, so I cannot estimate monthly invoicing yet.";
+    }
+    if (/trend|z.score|anomal/i.test(normalized)) {
+      const lines = data.monthly_trend.map((trend) => {
+        const latest = trend.months.at(-1);
+        return `${trend.currency}: ${latest ? `${latest.month} invoiced ${latest.invoiced}. ` : ""}${trend.latest_zscore === null ? "No z-score is available because the baseline has no variation." : `Latest z-score ${trend.latest_zscore}; ${trend.unusual ? "unusual movement flagged" : "no unusual movement flagged"}.`}`;
+      });
+      return lines.length ? `Monthly invoicing trend:\n${lines.join("\n")}\nThis is a statistical signal, not proof of an error.` : "There is no completed-month invoice history to assess a trend yet.";
     }
     const rows = data.anomalies.slice(0, 5).map((item) => `${item.invoice_number}: ${item.currency} ${item.balance_due}, ${item.days_overdue} days overdue.`);
     return `Your organization has ${data.anomaly_count} overdue invoice(s).${rows.length ? `\n${rows.join("\n")}` : ""}\nThese are rule-based alerts, not proof of an error.`;

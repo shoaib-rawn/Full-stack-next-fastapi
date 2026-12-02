@@ -4,6 +4,7 @@ import { groundLedgerBotAnswer, ledgerBotInstruction } from "@/lib/assistant-gro
 import { retrieveNotebook } from "@/lib/assistant-retrieval";
 import { BUSINESS_MODE } from "@/lib/app-mode";
 import { accountingAnswer } from "@/lib/accounting-assistant";
+import { reportDownloadIntent } from "@/lib/report-actions";
 
 const apiUrl = process.env.API_URL ?? "http://127.0.0.1:8000";
 const provider = process.env.AI_PROVIDER === "vercel" ? "vercel" : "google";
@@ -198,10 +199,21 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const download = reportDownloadIntent(question.trim());
+  if (download) {
+    if (!token) return NextResponse.json({ answer: "Sign in to your workspace to download your own reports." }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ answer: "Use the button below to download your workspace report.", download }, { headers: { "Cache-Control": "no-store" } });
+  }
+
+  if (/\b(explain|summari[sz]e|commentary|explanation)\b/i.test(question) && /\b(weekly|week)\b/i.test(question) && /\b(report|summary)\b/i.test(question)) {
+    if (!token) return NextResponse.json({ answer: "Sign in to your workspace to explain your weekly report." }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ answer: "I can explain whether the latest weekly report has overdue invoices. Only that yes/no status is sent to Google AI; no amounts or names.", action: "weekly-commentary" }, { headers: { "Cache-Control": "no-store" } });
+  }
+
   if (token) {
     try {
       const answer = await accountingAnswer(question.trim(), token);
-      if (answer) return NextResponse.json({ answer }, { headers: { "Cache-Control": "no-store" } });
+      if (answer) return NextResponse.json({ answer, accounting: true }, { headers: { "Cache-Control": "no-store" } });
     } catch {
       return reply("Could not load your accounting data. Please try again.", 503);
     }

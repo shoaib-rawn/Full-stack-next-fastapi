@@ -2,11 +2,13 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { LEDGERBOT_RESET_EVENT, LEDGERBOT_RESET_STORAGE_KEY, resetLedgerBotSession } from "@/lib/ledgerbot-client-session";
+import { LEDGERBOT_OPEN_EVENT, LEDGERBOT_RESET_EVENT, LEDGERBOT_RESET_STORAGE_KEY, resetLedgerBotSession } from "@/lib/ledgerbot-client-session";
 import type { NotebookSource } from "@/lib/assistant-retrieval-core";
 import { BUSINESS_MODE } from "@/lib/app-mode";
+import { downloadReport } from "@/lib/download-report";
+import { REPORT_DOWNLOADS, type ReportDownload } from "@/lib/report-actions";
 
-type ChatMessage = { id: number; role: "user" | "assistant"; text: string; sources?: NotebookSource[] };
+type ChatMessage = { id: number; role: "user" | "assistant"; text: string; sources?: NotebookSource[]; download?: ReportDownload; accounting?: boolean; action?: "weekly-commentary" };
 
 export function LedgerLiteAgent() {
   const [open, setOpen] = useState(false);
@@ -38,15 +40,18 @@ export function LedgerLiteAgent() {
       if (event.key === LEDGERBOT_RESET_STORAGE_KEY) reset();
     }
     window.addEventListener(LEDGERBOT_RESET_EVENT, reset);
+    const openAssistant = () => setOpen(true);
+    window.addEventListener(LEDGERBOT_OPEN_EVENT, openAssistant);
     window.addEventListener("storage", onStorage);
     return () => {
       window.removeEventListener(LEDGERBOT_RESET_EVENT, reset);
+      window.removeEventListener(LEDGERBOT_OPEN_EVENT, openAssistant);
       window.removeEventListener("storage", onStorage);
     };
   }, []);
 
-  function addMessage(role: ChatMessage["role"], text: string, sources?: NotebookSource[]) {
-    setMessages((current) => [...current, { id: ++nextMessageId.current, role, text, sources }]);
+  function addMessage(role: ChatMessage["role"], text: string, sources?: NotebookSource[], download?: ReportDownload, accounting = false, action?: "weekly-commentary") {
+    setMessages((current) => [...current, { id: ++nextMessageId.current, role, text, sources, download, accounting, action }]);
   }
 
   useEffect(() => {
@@ -110,12 +115,13 @@ export function LedgerLiteAgent() {
       const response = await fetch("/api/assistant/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: prompt, history: messages.slice(-6).map(({ role, text }) => ({ role, text })) }),
+        body: JSON.stringify({ question: prompt, history: messages.filter((message) => !message.accounting).slice(-6).map(({ role, text }) => ({ role, text })) }),
       });
-      const data = await response.json() as { answer?: string; detail?: string; sources?: NotebookSource[] };
+      const data = await response.json() as { answer?: string; detail?: string; sources?: NotebookSource[]; download?: unknown; accounting?: boolean; action?: unknown };
       if (epoch !== sessionEpoch.current) return;
       if (response.status === 401 && accessMode === "guest") setAccessMode("registration");
-      addMessage("assistant", response.ok ? (data.answer ?? "No answer returned.") : (data.detail ?? "Could not answer right now."), response.ok ? data.sources : undefined);
+      const report = typeof data.download === "string" && Object.hasOwn(REPORT_DOWNLOADS, data.download) ? data.download as ReportDownload : undefined;
+      addMessage("assistant", response.ok ? (data.answer ?? "No answer returned.") : (data.detail ?? "Could not answer right now."), response.ok ? data.sources : undefined, response.ok && accessMode === "account" ? report : undefined, data.accounting === true, response.ok && accessMode === "account" && data.action === "weekly-commentary" ? "weekly-commentary" : undefined);
     } catch {
       if (epoch === sessionEpoch.current) addMessage("assistant", "Could not connect. Please try again.");
     } finally {
@@ -129,12 +135,23 @@ export function LedgerLiteAgent() {
     try {
       const response = await fetch("/api/assistant/context", { cache: "no-store" });
       const data = await response.json() as { invoiceCount?: number; detail?: string };
-      if (epoch === sessionEpoch.current) addMessage("assistant", response.ok ? `Your workspace has ${data.invoiceCount ?? 0} invoices.` : (data.detail ?? "Could not load your data."));
+      if (epoch === sessionEpoch.current) addMessage("assistant", response.ok ? `Your workspace has ${data.invoiceCount ?? 0} invoices.` : (data.detail ?? "Could not load your data."), undefined, undefined, response.ok);
     } catch {
       if (epoch === sessionEpoch.current) addMessage("assistant", "Could not connect. Please try again.");
     } finally {
       if (epoch === sessionEpoch.current) setLoading(false);
     }
+  }
+
+  async function explainWeekly() {
+    const epoch = sessionEpoch.current;
+    setLoading(true);
+    try {
+      const response = await fetch("/api/reports/commentary", { method: "POST" });
+      const data = await response.json() as { commentary?: string; detail?: string };
+      if (epoch === sessionEpoch.current) addMessage("assistant", response.ok ? data.commentary ?? "No commentary returned." : data.detail ?? "AI commentary is unavailable.", undefined, undefined, response.ok);
+    } catch { if (epoch === sessionEpoch.current) addMessage("assistant", "AI commentary is unavailable."); }
+    finally { if (epoch === sessionEpoch.current) setLoading(false); }
   }
 
   async function endGuestChat() {
@@ -172,6 +189,8 @@ export function LedgerLiteAgent() {
             {messages.length === 0 && <p className="text-sm text-[#58718c]">What would you like to know?</p>}
             {messages.map((message) => <div key={message.id} className={`max-w-[90%] whitespace-pre-wrap break-words rounded-2xl px-3 py-2 text-sm leading-6 ${message.role === "user" ? "self-end rounded-br-sm bg-[#1267c9] text-white" : "self-start rounded-bl-sm bg-white text-[#082d63] shadow-sm"}`}>
               {message.text}
+              {message.download && <button type="button" onClick={() => { const epoch = sessionEpoch.current; void downloadReport(message.download!).catch((error: unknown) => { if (epoch === sessionEpoch.current) addMessage("assistant", error instanceof Error ? error.message : "Could not download the report."); }); }} className="mt-3 block rounded-lg bg-[#1267c9] px-3 py-2 text-left text-xs font-bold text-white">{REPORT_DOWNLOADS[message.download].label}</button>}
+              {message.action === "weekly-commentary" && <button type="button" disabled={loading} onClick={() => void explainWeekly()} className="mt-3 block rounded-lg bg-[#1267c9] px-3 py-2 text-left text-xs font-bold text-white disabled:opacity-50">{loading ? "Preparing…" : "Explain weekly report"}</button>}
               {message.sources && message.sources.length > 0 && <div className="mt-2 flex flex-wrap gap-1 border-t border-[#d9edf7] pt-2">
                 {message.sources.map((source) => <Link key={source.skill} href={source.href} className="rounded-md bg-[#e5f6ff] px-2 py-1 text-[11px] font-bold text-[#0759a8] hover:underline">Notebook Skill {source.skill}</Link>)}
               </div>}
@@ -183,7 +202,7 @@ export function LedgerLiteAgent() {
             <textarea id="ledgerbot-question" value={question} onChange={(event) => setQuestion(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} maxLength={500} rows={2} placeholder="Ask LedgerBot..." className="w-full resize-none rounded-xl border border-[#a7cde2] p-3 text-sm outline-none focus:border-[#1267c9]" />
             <button type="submit" disabled={asking || question.trim().length < 2} className="rounded-xl bg-[#1267c9] px-4 py-2 text-sm font-bold text-white disabled:opacity-60">{asking ? "Thinking..." : "Send"}</button>
           </form>}
-          {aiReady && accessMode !== null && accessMode !== "registration" && <p className="mt-2 shrink-0 text-[11px] text-[#58718c]">Answers explain the app, without access to your records. Avoid private details.</p>}
+          {aiReady && accessMode !== null && accessMode !== "registration" && <p className="mt-2 shrink-0 text-[11px] text-[#58718c]">{accessMode === "account" ? "Accounting answers use your signed-in workspace. Avoid sharing passwords or private details in chat." : "Guest chat can explain the app; sign in to access your records."}</p>}
           {accessMode === "account" && <button type="button" onClick={loadSnapshot} disabled={loading} className="mt-2 shrink-0 self-start rounded-xl bg-[#082d63] px-3 py-2 text-xs font-bold text-white disabled:opacity-60">{loading ? "Loading..." : "Show my invoice snapshot"}</button>}
           {accessMode === "guest" && <button type="button" onClick={endGuestChat} className="mt-2 shrink-0 self-start text-xs font-bold text-[#1267c9] underline">End guest chat</button>}
         </div>
