@@ -156,7 +156,7 @@ export function LedgerLiteAgent() {
             <strong className="text-lg">Meet LedgerBot</strong>
             <button type="button" onClick={() => setOpen(false)} aria-label="Close assistant" className="grid size-8 place-items-center rounded-full bg-[#e5f6ff] text-xl">×</button>
           </div>
-          <p className="mt-1 shrink-0 text-sm leading-5 text-[#58718c]">{aiReady ? (BUSINESS_MODE ? "Ask about customers, invoices, payments and your workspace." : "Ask about the app or Notebook skills.") : "Your LedgerLite helper."}</p>
+          <p className="mt-1 shrink-0 text-sm leading-5 text-[#58718c]">{aiReady ? (BUSINESS_MODE ? "Ask about your customers, invoices, overdue balances or forecast." : "Ask about the app or Notebook skills.") : "Your LedgerLite helper."}</p>
           {guestError && <p className="mt-3 rounded-xl bg-[#fff4c8] p-3 text-sm font-semibold" role="alert">{guestError}</p>}
           {aiReady === null && <p className="mt-3 text-sm text-[#58718c]">Checking chat availability...</p>}
           {aiReady === false && <p className="mt-3 rounded-xl bg-[#fff4c8] p-3 text-sm font-semibold">AI chat is temporarily unavailable. Please try again later.</p>}

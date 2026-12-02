@@ -10,6 +10,7 @@ import { BUSINESS_MODE } from "@/lib/app-mode";
 
 import { dashboardKeys, useDashboardSummary } from "../hooks";
 import { InvoiceStatusChart } from "./invoice-status-chart";
+import { ReportInsights } from "./report-insights";
 
 type DashboardOverviewProps = {
   fullName: string;
@@ -104,6 +105,8 @@ export function DashboardOverview({ fullName, email, role }: DashboardOverviewPr
         </section>
       )}
       </RevealZone>
+
+      <ReportInsights />
 
       <RevealZone id="dashboard-customers" flow="customers" queryKey={customerKeys.list(1, 5)} className="mt-6">
       <Link

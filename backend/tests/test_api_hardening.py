@@ -95,6 +95,45 @@ async def owner():
 INT4_OVERFLOW = 2_147_483_648
 
 
+async def test_reports_are_authenticated_and_export_is_valid_excel(owner) -> None:
+    from io import BytesIO
+    from openpyxl import load_workbook
+
+    client, headers = owner
+    assert (await client.get('/reports/insights')).status_code == 401
+    assert (await client.get('/reports/export.xlsx')).status_code == 401
+    assert (await client.get('/reports/summary.pdf')).status_code == 401
+    insights = await client.get('/reports/insights', headers=headers)
+    assert insights.status_code == 200
+    assert insights.json()['forecast'] == []
+    response = await client.get('/reports/export.xlsx', headers=headers)
+    assert response.status_code == 200
+    assert 'spreadsheetml' in response.headers['content-type']
+    workbook = load_workbook(BytesIO(response.content), read_only=True)
+    assert list(workbook['Invoices'].values)[0][0] == 'Invoice number'
+    pdf = await client.get('/reports/summary.pdf', headers=headers)
+    assert pdf.status_code == 200
+    assert pdf.content.startswith(b'%PDF-')
+
+
+async def test_weekly_cron_requires_secret_and_report_requires_login(owner, monkeypatch) -> None:
+    from sqlalchemy import text
+
+    client, headers = owner
+    secret = 'weekly-test-secret-with-more-than-32-characters'
+    monkeypatch.setenv('CRON_SECRET', secret)
+    assert (await client.get('/reports/cron/weekly')).status_code == 401
+    assert (await client.get('/reports/weekly.pdf')).status_code == 401
+    response = await client.get('/reports/cron/weekly', headers={'Authorization': f'Bearer {secret}'})
+    assert response.status_code == 200
+    assert (await client.get('/reports/cron/weekly', headers={'Authorization': f'Bearer {secret}'})).status_code == 200
+    pdf = await client.get('/reports/weekly.pdf', headers=headers)
+    assert pdf.status_code == 200 and pdf.content.startswith(b'%PDF-')
+    async with async_session_factory() as session:
+        duplicates = await session.scalar(text('SELECT count(*) FROM (SELECT organization_id, week_start FROM weekly_report_snapshots GROUP BY organization_id, week_start HAVING count(*) > 1) duplicate_reports'))
+        assert duplicates == 0
+
+
 async def test_customer_import_is_atomic_and_scoped(owner) -> None:
     client, headers = owner
     email = f"import-{uuid4().hex}@example.com"

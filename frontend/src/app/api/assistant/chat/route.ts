@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { groundLedgerBotAnswer, ledgerBotInstruction } from "@/lib/assistant-grounding";
 import { retrieveNotebook } from "@/lib/assistant-retrieval";
 import { BUSINESS_MODE } from "@/lib/app-mode";
+import { accountingAnswer } from "@/lib/accounting-assistant";
 
 const apiUrl = process.env.API_URL ?? "http://127.0.0.1:8000";
 const provider = process.env.AI_PROVIDER === "vercel" ? "vercel" : "google";
@@ -195,6 +196,15 @@ export async function POST(request: NextRequest) {
       { answer: "Hello! I can help you find your way around LedgerLite. Ask me about Dashboard, customers, invoices, payments, Team, or Settings." },
       { headers: { "Cache-Control": "no-store" } },
     );
+  }
+
+  if (token) {
+    try {
+      const answer = await accountingAnswer(question.trim(), token);
+      if (answer) return NextResponse.json({ answer }, { headers: { "Cache-Control": "no-store" } });
+    } catch {
+      return reply("Could not load your accounting data. Please try again.", 503);
+    }
   }
 
   const knownAnswer = groundLedgerBotAnswer(question.trim(), "");

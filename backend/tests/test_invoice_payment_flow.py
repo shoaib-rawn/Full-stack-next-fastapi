@@ -6,7 +6,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
 from app.db.redis import get_redis_client
-from app.db.session import async_session_factory
+from app.db.session import async_session_factory, engine
 from app.main import app
 from app.models.organization import Organization
 
@@ -173,6 +173,22 @@ async def test_invoice_number_search_payment_and_reversal_flow() -> None:
             assert summary_b.json()["total_invoices"] == 0
             assert summary_b.json()["currency_totals"] == []
 
+            # Reporting and exports must never include another tenant's invoices.
+            from io import BytesIO
+            from openpyxl import load_workbook
+
+            report_a = await client.get('/reports/export.xlsx', headers=headers_a)
+            report_b = await client.get('/reports/export.xlsx', headers=headers_b)
+            assert report_a.status_code == report_b.status_code == 200
+            rows_a = list(load_workbook(BytesIO(report_a.content), read_only=True)['Invoices'].values)
+            rows_b = list(load_workbook(BytesIO(report_b.content), read_only=True)['Invoices'].values)
+            assert len(rows_a) == 3 and len(rows_b) == 1
+            insights_a = await client.get('/reports/insights', headers=headers_a)
+            insights_b = await client.get('/reports/insights', headers=headers_b)
+            assert insights_a.status_code == insights_b.status_code == 200
+            assert insights_b.json()['forecast'] == []
+            assert insights_b.json()['anomaly_count'] == 0
+
             customer_filter = await client.get(
                 f"/invoices?customer_id={alpha.json()['id']}&page=1&size=10",
                 headers=headers_a,
@@ -320,3 +336,4 @@ async def test_invoice_number_search_payment_and_reversal_flow() -> None:
     finally:
         app.dependency_overrides.pop(get_redis_client, None)
         await remove_test_organizations()
+        await engine.dispose()
