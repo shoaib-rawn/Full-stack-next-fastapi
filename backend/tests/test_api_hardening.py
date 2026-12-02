@@ -124,11 +124,14 @@ async def test_weekly_cron_requires_secret_and_report_requires_login(owner, monk
     monkeypatch.setenv('CRON_SECRET', secret)
     assert (await client.get('/reports/cron/weekly')).status_code == 401
     assert (await client.get('/reports/weekly.pdf')).status_code == 401
+    assert (await client.get('/reports/weekly-context')).status_code == 401
     response = await client.get('/reports/cron/weekly', headers={'Authorization': f'Bearer {secret}'})
     assert response.status_code == 200
     assert (await client.get('/reports/cron/weekly', headers={'Authorization': f'Bearer {secret}'})).status_code == 200
     pdf = await client.get('/reports/weekly.pdf', headers=headers)
     assert pdf.status_code == 200 and pdf.content.startswith(b'%PDF-')
+    context = await client.get('/reports/weekly-context', headers=headers)
+    assert context.status_code == 200 and context.json()['has_overdue'] is False
     async with async_session_factory() as session:
         duplicates = await session.scalar(text('SELECT count(*) FROM (SELECT organization_id, week_start FROM weekly_report_snapshots GROUP BY organization_id, week_start HAVING count(*) > 1) duplicate_reports'))
         assert duplicates == 0

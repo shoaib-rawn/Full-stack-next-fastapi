@@ -118,6 +118,14 @@ async def download_weekly_pdf(current_user: Annotated[User, Depends(get_current_
     return StreamingResponse(output, media_type='application/pdf', headers={'Content-Disposition': 'attachment; filename="ledgerlite-weekly.pdf"', 'Cache-Control': 'no-store'})
 
 
+@router.get('/weekly-context', summary='Get latest weekly report status')
+async def weekly_context(current_user: Annotated[User, Depends(get_current_user)], session: Annotated[AsyncSession, Depends(get_db_session)]) -> dict:
+    row = (await session.execute(text('SELECT week_start, details FROM weekly_report_snapshots WHERE organization_id=:org ORDER BY week_start DESC LIMIT 1'), {'org': current_user.organization_id})).mappings().first()
+    if row is None:
+        raise HTTPException(status_code=404, detail='The first scheduled weekly report is not available yet.')
+    return {'week_start': row['week_start'].isoformat(), 'has_overdue': row['details']['overdue_count'] > 0}
+
+
 @router.get(
     "/summary",
     response_model=DashboardSummaryResponse,
