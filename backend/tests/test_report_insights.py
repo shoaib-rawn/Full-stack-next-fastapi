@@ -15,6 +15,9 @@ class FakeResult:
     def all(self):
         return self.values
 
+    def mappings(self):
+        return self
+
 
 class FakeSession:
     def __init__(self, values):
@@ -22,6 +25,17 @@ class FakeSession:
 
     async def scalars(self, statement):
         return FakeResult(self.values)
+
+    async def execute(self, statement, params):
+        totals = {}
+        for item in self.values:
+            month = item.created_at.date().replace(day=1)
+            key = (month, item.currency)
+            if key not in totals:
+                totals[key] = {'month_start': month, 'currency': item.currency, 'total_invoiced': Decimal('0'), 'invoice_count': 0}
+            totals[key]['total_invoiced'] += item.total
+            totals[key]['invoice_count'] += 1
+        return FakeResult(list(totals.values()))
 
 
 @pytest.mark.asyncio

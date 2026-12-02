@@ -137,6 +137,26 @@ async def test_weekly_cron_requires_secret_and_report_requires_login(owner, monk
         assert duplicates == 0
 
 
+async def test_monthly_sql_function_filters_organization(owner) -> None:
+    from sqlalchemy import text
+
+    client, headers = owner
+    customer = await client.post('/customers', headers=headers, json={'display_name': 'Report Customer'})
+    assert customer.status_code == 201
+    invoice = await client.post('/invoices', headers=headers, json={'customer_id': customer.json()['id'], 'currency': 'PKR', 'line_items': [{'description': 'Service', 'quantity': '1', 'unit_price': '300.00'}]})
+    assert invoice.status_code == 201
+    async with async_session_factory() as session:
+        await session.execute(text("UPDATE invoices SET created_at=date_trunc('month',now()) - interval '1 month' WHERE id=:invoice_id"), {'invoice_id': invoice.json()['id']})
+        await session.commit()
+    report = await client.get('/reports/insights', headers=headers)
+    assert report.status_code == 200
+    assert report.json()['forecast'][0]['estimated_monthly_invoiced'] == '100.00'
+    assert report.json()['forecast'][0]['invoice_count'] == 1
+    async with async_session_factory() as session:
+        result = await session.execute(text('SELECT count(*) FROM ledgerlite_monthly_invoicing(:tenant_id)'), {'tenant_id': 2147483647})
+        assert result.scalar_one() == 0
+
+
 async def test_customer_import_is_atomic_and_scoped(owner) -> None:
     client, headers = owner
     email = f"import-{uuid4().hex}@example.com"

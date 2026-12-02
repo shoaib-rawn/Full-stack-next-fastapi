@@ -4,7 +4,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from math import sqrt
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.invoice import Invoice
@@ -18,18 +18,21 @@ async def invoice_insights(session: AsyncSession, organization_id: int) -> dict:
     rows = (await session.scalars(select(Invoice).where(
         Invoice.organization_id == organization_id,
         Invoice.status != "void",
+        Invoice.due_date < today,
+        Invoice.balance_due > 0,
     ))).all()
     totals: dict[str, Decimal] = defaultdict(Decimal)
     counts: dict[str, int] = defaultdict(int)
     monthly: dict[str, dict[str, Decimal]] = defaultdict(lambda: defaultdict(Decimal))
+    aggregates = (await session.execute(text('SELECT month_start, currency, total_invoiced, invoice_count FROM ledgerlite_monthly_invoicing(:organization_id)'), {'organization_id': organization_id})).mappings().all()
+    for item in aggregates:
+        month = item['month_start']
+        monthly[item['currency']][month.strftime('%Y-%m')] = item['total_invoiced']
+        if start <= month < first_this_month:
+            totals[item['currency']] += item['total_invoiced']
+            counts[item['currency']] += item['invoice_count']
     anomalies = []
     for invoice in rows:
-        invoice_date = invoice.created_at.date()
-        if invoice_date < first_this_month:
-            monthly[invoice.currency][invoice_date.strftime('%Y-%m')] += invoice.total
-        if start <= invoice_date < first_this_month:
-            totals[invoice.currency] += invoice.total
-            counts[invoice.currency] += 1
         if invoice.due_date and invoice.due_date < today and invoice.balance_due > 0:
             anomalies.append({"invoice_id": invoice.id, "invoice_number": invoice.invoice_number,
                               "type": "overdue", "days_overdue": (today - invoice.due_date).days,
